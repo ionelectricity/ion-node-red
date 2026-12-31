@@ -1,6 +1,6 @@
 'use strict';
-// The relay node and the InfluxDB formatter in a real Node-RED runtime, against the relay
-// simulator of the ion-lan repository. They run only when ION_LAN_SIMULATOR names the simulator
+// The iON Circuits node and the InfluxDB formatter in a real Node-RED runtime, against the relay
+// simulator of ion-lan-simulator. They run only when ION_LAN_SIMULATOR names the simulator
 // script; see test/support.js.
 
 const assert = require('node:assert/strict');

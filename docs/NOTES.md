@@ -1,3 +1,31 @@
+# Notes: version 4 (December 2026)
+
+Work notes of the December marathon, unit `open-github-issues/integration-ion-node-red` (kiro-web sampaio96 "December marathon f1c47b32"), branch `marathon/integration-ion-node-red`. The user-facing description is the [README](../README.md), whose "Changes in version 4" lists every change, old and new.
+
+## What changed
+
+- **@ionelectricity/lan 0.3.0** from [ion-lan-js](https://github.com/ionelectricity/ion-lan-js) (the archived ion-lan repository was split on 2026-12-29). 0.3.0 is [ion-lan-js#2](https://github.com/ionelectricity/ion-lan-js/pull/2), stacked on ion-lan-js#1 and not merged yet; it names channels and relay groups by id ([ion-lan#7](https://github.com/ionelectricity/ion-lan/issues/7)).
+- **Ids in the node's messages too**, since ion-lan#7 says no driver may number channels or groups: commands take `"group2"`, lists of ids or `"group1,group2"`, and `switch` takes `{"group1": true}`. A number (`2`, `"2"`, `{"1": true}`) is a `GroupError` that names the id to write, before anything is sent. Readings, harmonics and relay changes pass the package's objects keyed by id through; `groups_changed` gives `{"group1": ["channel1", "channel2"]}`; the status reads `group1 on · group2 fault`.
+- **InfluxDB**: the `channel` and `group` tags hold the ids (`channel1`, `group1`), `relay_groups.channels` lists ids, and `system_events` writes `channel1=ON,channel2=ON,channel3=OFF,channel4=OFF` instead of the positional `ON,ON,OFF,OFF`.
+- **Names**: the node types are `ion-circuits-config` and `ion-circuits` (files `nodes/ion-circuits.*`), palette label *iON Circuits*, after BRANDS.md's December names; the help and README say iON Circuits (the iON 4-Circuit Smart Relay) and HANblue®. package.json: version 4.0.0, repository `ionelectricity/ion-node-red`, description and keywords. The HANblue® node and its points are unchanged.
+
+## How to test
+
+```bash
+git clone -b marathon/open-github-issues-ion-lan-strings-js --recurse-submodules https://github.com/ionelectricity/ion-lan-js.git ../ion-lan-js
+(cd ../ion-lan-js && npm install && npm pack)
+npm install --no-save ../ion-lan-js/ionelectricity-lan-0.3.0.tgz
+ION_LAN_SIMULATOR=../ion-lan-js/ion-lan-simulator/simulator/ion_sim.py npm test
+```
+
+Last run (2026-12-31, Node 24.24.0, Node-RED 5, Python 3.11.15, simulator ion-lan-simulator 99cd1de, which the fixtures branch leaves unchanged): 22 tests pass in about 82 s. The same suite on the version 3 code with @ionelectricity/lan 0.2.0 also passed, before the change.
+
+## Open for Gonçalo
+
+- **Node types renamed** (`ion-smart-relay` to `ion-circuits`). Flows from version 3 need their relay nodes added again; with no users, they aren't migrated. Say if you'd rather keep the old types.
+- **InfluxDB series identity.** `channel=channel1` and `group=group1` start new series next to version 3's `channel=1`; fine while nobody stores data. ion-telegraf (main, checked 2026-12-31) still tags its relay points `channel` and `group` 1 to 4; its own unit (`integration-ion-telegraf`) decides whether it follows ion-lan#7. The relay's measurement names already differed from ion-telegraf's (`meter_readings` here, `ion_smart_relay` there); only the HANblue® points share its names.
+- **Group ids are case-sensitive** (`"Group2"` is refused, with no hint), as in the package, while the topics are case-insensitive.
+
 # Notes: version 3 (November 2026)
 
 Work notes of the November marathon (sub-agent "node-red", thread "pip-npm-drivers"). Branch `marathon/pip-npm-drivers`; the user-facing description is the [README](../README.md). Built on ion-lan 0.2.0 from the ion-lan branch of the same name (its `docs/CHANGELOG.md`).
