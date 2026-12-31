@@ -119,7 +119,7 @@
         <dt>topic <span class="property-type">string</span></dt>
         <dd>The command: <code>turnOn</code>, <code>turnOff</code>, <code>switch</code>, <code>setMode</code> or <code>release</code>.</dd>
         <dt class="optional">payload.groups <span class="property-type">string | array</span></dt>
-        <dd>The groups for <code>turnOn</code>, <code>turnOff</code>, <code>setMode</code> and <code>release</code>: one group id such as <code>"group2"</code>, a list such as <code>["group1", "group2"]</code>, or left out for every group. An empty list, <code>""</code> or <code>null</code> names no group and does nothing. A number, such as <code>2</code>, is an error that names the id to write. A key the command doesn't take is an error too.</dd>
+        <dd>The groups for <code>turnOn</code>, <code>turnOff</code>, <code>setMode</code> and <code>release</code>: one group id such as <code>"group2"</code>, a list such as <code>["group1", "group2"]</code>, a comma-separated string such as <code>"group1,group2"</code>, or left out for every group. An empty list, <code>""</code> or <code>null</code> names no group and does nothing. A number, such as <code>2</code>, is an error that names the id to write. A key the command doesn't take is an error too.</dd>
         <dt class="optional">payload.states <span class="property-type">object</span></dt>
         <dd>For <code>switch</code>: each group's new state, by group id, such as <code>{"group1": true, "group2": false}</code>.</dd>
         <dt class="optional">payload.mode <span class="property-type">string</span></dt>

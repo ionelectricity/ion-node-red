@@ -17,7 +17,7 @@ The nodes need Node-RED 3 or newer on Node.js 18 or newer.
 Neither this package nor @ionelectricity/lan, from [ion-lan-js](https://github.com/ionelectricity/ion-lan-js), is on npm yet. Until they are, build both and install the two files into Node-RED's user folder:
 
 ```bash
-git clone https://github.com/ionelectricity/ion-lan-js.git
+git clone -b marathon/open-github-issues-ion-lan-strings-js https://github.com/ionelectricity/ion-lan-js.git
 (cd ion-lan-js && npm install && npm pack)            # makes ionelectricity-lan-0.3.0.tgz
 git clone https://github.com/ionelectricity/ion-node-red.git
 (cd ion-node-red && npm pack)                         # makes ionelectricity-node-red-contrib-ion-4.0.0.tgz
@@ -27,7 +27,9 @@ npm install /path/to/ion-lan-js/ionelectricity-lan-0.3.0.tgz \
             /path/to/ion-node-red/ionelectricity-node-red-contrib-ion-4.0.0.tgz
 ```
 
-Then restart Node-RED. The nodes appear in the palette's *iON* category. Version 4 needs @ionelectricity/lan 0.3, which names channels and groups by id. Until [ion-lan-js#2](https://github.com/ionelectricity/ion-lan-js/pull/2) is merged, clone its branch: `git clone -b marathon/open-github-issues-ion-lan-strings-js https://github.com/ionelectricity/ion-lan-js.git`.
+Then restart Node-RED. The nodes appear in the palette's *iON* category. Version 4 needs @ionelectricity/lan 0.3, which names channels and groups by id; it is on the branch of [ion-lan-js#2](https://github.com/ionelectricity/ion-lan-js/pull/2) until that is merged, and then on `main`: leave out `-b marathon/open-github-issues-ion-lan-strings-js`. With an older @ionelectricity/lan, the iON Circuits nodes don't load, and Node-RED's log says which version they need.
+
+Coming from version 3? Node-RED starts no flow while one uses a node type it doesn't know, so delete the version 3 relay nodes (`ion-smart-relay` and `ion-smart-relay-config`) and add `ion-circuits` nodes in their place: see [Changes in version 4](#changes-in-version-4).
 
 The relay needs the firmware with relay groups: the nodes switch and set modes through its group routes, and don't speak the older per-channel commands.
 
@@ -122,7 +124,7 @@ Each new reading, as `msg.topic` `"telemetry"`, with `msg.deviceId`, the relay's
 }
 ```
 
-`channels` always has the four channels, `channel1` to `channel4` in that order (one is shown above); `groups` has the groups that exist, by id, `group1` first. In a function node, `msg.payload.channels.channel2.activePower` is channel 2's power and `msg.payload.groups.group1` is group 1, or `undefined` while no channel is in it; `Object.values(msg.payload.groups)` lists the groups. A group's `pending` is the state a command is still moving it to, and `modePending` the mode a mode change is on its way to. Units: V, A, W (negative while a channel exports), VA, Hz and Wh; harmonic distortion is a ratio, 0.03 being 3 %. `stale` is true when the measurements are more than 30 seconds old, which points to a fault inside the relay. The package's [data model](https://github.com/ionelectricity/ion-lan-simulator/blob/main/docs/data-model.md) lists every field.
+`channels` always has the four channels, `channel1` to `channel4` in that order (one is shown above); `groups` has the groups that exist, by id, `group1` first. In a function node, `msg.payload.channels.channel2.activePower` is the power of `channel2`, and `msg.payload.groups.group1` is `group1`, or `undefined` while no channel is in it; `Object.values(msg.payload.groups)` lists the groups. A group's `pending` is the state a command is still moving it to, and `modePending` the mode a mode change is on its way to. Units: V, A, W (negative while a channel exports), VA, Hz and Wh; harmonic distortion is a ratio, 0.03 being 3 %. `stale` is true when the measurements are more than 30 seconds old, which points to a fault inside the relay. The package's [data model](https://github.com/ionelectricity/ion-lan-simulator/blob/9245318/docs/data-model.md) lists every field (the link is to the version with ids, [ion-lan-simulator#1](https://github.com/ionelectricity/ion-lan-simulator/pull/1)).
 
 With harmonics on, output 1 also sends `msg.topic` `"fft"`: `msg.payload.channels` holds each channel's `voltage` and `current` spectra by channel id (`msg.payload.channels.channel1.voltage`), 51 values each, the DC component and then harmonics 1 to 50, as magnitudes on the relay's own scale (0 to 1). Divide a harmonic by index 1 for its share of the fundamental.
 
@@ -209,7 +211,7 @@ The iON Circuits node carries out one command at a time, in order, so the second
 
 ## Changes in version 4
 
-Version 4 names channels and relay groups by id, never by number ([ion-lan#7](https://github.com/ionelectricity/ion-lan/issues/7)), as @ionelectricity/lan 0.3 does, and uses the relay's December name, iON Circuits. There are no users yet, so flows from version 3 aren't migrated: add the iON Circuits nodes again, and change the payloads as below.
+Version 4 names channels and relay groups by id, never by number ([ion-lan#7](https://github.com/ionelectricity/ion-lan/issues/7)), as @ionelectricity/lan 0.3 does, and uses the relay's December name, iON Circuits. There are no users yet, so flows from version 3 aren't migrated: delete their relay nodes (Node-RED starts no flow while one uses a type it doesn't know), add iON Circuits nodes in their place, and change the payloads as below.
 
 | Version 3 | Version 4 |
 |---|---|
@@ -245,13 +247,13 @@ Version 3 follows the relay's firmware from per-channel switching to relay group
 The tests run the nodes in a real Node-RED runtime (node-red-node-test-helper) against the device simulator of [ion-lan-simulator](https://github.com/ionelectricity/ion-lan-simulator), which needs Python 3. ion-lan-js has it as a git submodule. Node-RED 5, which the tests install, needs Node.js 22.9 or newer.
 
 ```bash
-git clone --recurse-submodules https://github.com/ionelectricity/ion-lan-js.git
+git clone --recurse-submodules -b marathon/open-github-issues-ion-lan-strings-js https://github.com/ionelectricity/ion-lan-js.git
 (cd ion-lan-js && npm install && npm pack)     # makes ionelectricity-lan-0.3.0.tgz
 npm install --no-save /path/to/ion-lan-js/ionelectricity-lan-0.3.0.tgz   # the package, Node-RED and the test helper; writes no lockfile
 ION_LAN_SIMULATOR=/path/to/ion-lan-js/ion-lan-simulator/simulator/ion_sim.py npm test
 ```
 
-The tests start the simulator and the runtime themselves and stop both. Without `ION_LAN_SIMULATOR` they are skipped. `PYTHON` names another Python interpreter for the simulator.
+Once ion-lan-js#2 is merged, leave out `-b marathon/open-github-issues-ion-lan-strings-js`. The tests start the simulator and the runtime themselves and stop both. Without `ION_LAN_SIMULATOR` they are skipped. `PYTHON` names another Python interpreter for the simulator.
 
 ## Licence
 

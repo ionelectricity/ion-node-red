@@ -1,7 +1,16 @@
-const { Group, GroupError, RelayLockedError, RelayMode, SmartRelay } = require('@ionelectricity/lan');
+const { inspect } = require('node:util');
+
+const lan = require('@ionelectricity/lan');
+
+const { Group, GroupError, RelayLockedError, RelayMode, SmartRelay } = lan;
 
 module.exports = function(RED) {
     "use strict";
+
+    if (!Group) {
+        // @ionelectricity/lan 0.2 numbered the groups; this node names them by id.
+        throw new Error(`The iON Circuits nodes need @ionelectricity/lan 0.3 or newer, which names channels and groups by id, not ${lan.version || "an older version"}.`);
+    }
 
     // How long the relay node waits before reading the relay again, after an error that waiting won't fix.
     const RESTART_DELAY_MS = 60000;
@@ -72,9 +81,15 @@ module.exports = function(RED) {
     function groupIdOf(value, where) {
         const text = typeof value === "string" ? value.trim() : value;
         if (GROUP_IDS.includes(text)) return text;
-        const digit = (typeof value === "number" || typeof value === "string") && /^[1-4]$/.test(String(text)) ? String(text) : null;
-        const hint = digit ? ` Groups are named, not numbered: write "group${digit}", not ${JSON.stringify(value)}.` : "";
-        throw new GroupError(`There is no group ${JSON.stringify(value)} in ${where}: the groups are "group1" to "group4".${hint}`);
+        const shown = typeof value === "string" ? JSON.stringify(value) : inspect(value);
+        // The id the value most likely stands for: 2, "2", "group_2", "Group2" or "group 2" for "group2".
+        const meant = (typeof value === "number" && Number.isInteger(value)) || typeof value === "string"
+            ? /^(?:group)?[\s_-]?([1-4])$/i.exec(String(text))
+            : null;
+        let hint = "";
+        if (meant && /^[1-4]$/.test(String(text))) hint = ` Groups are named, not numbered: write "group${meant[1]}", not ${shown}.`;
+        else if (meant) hint = ` Did you mean "group${meant[1]}"?`;
+        throw new GroupError(`There is no group ${shown} in ${where}: the groups are "group1" to "group4".${hint}`);
     }
 
     /**
@@ -111,6 +126,8 @@ module.exports = function(RED) {
         const chosen = {};
         for (const [key, value] of entries) {
             const group = groupIdOf(key, "msg.payload.states");
+            // " group1" and "group1" are the same group: one state each, or the command would be ambiguous.
+            if (Object.prototype.hasOwnProperty.call(chosen, group)) throw new TypeError(`msg.payload.states names ${group} twice.`);
             chosen[group] = stateOf(group, value);
         }
         return chosen;
@@ -227,8 +244,13 @@ module.exports = function(RED) {
     function inFlowTerms(err) {
         if (!(err instanceof Error) || typeof err.message !== "string") return err;
         const message = err.message
-            .replace(/setMode\(RelayMode\.MANUAL_OVERRIDE, ('group[1-4]'|\[(?:'group[1-4]'(?:, )?)+\])\)/g, (call, code) => {
-                const groups = code.replace(/'/g, '"'); // 'group2' is "group2" in JSON
+            .replace(/setMode\(RelayMode\.MANUAL_OVERRIDE, ([^)]*)\)/g, (call, code) => {
+                // The groups the advice names, however the package quotes them ('group2', ['group1', 'group3']),
+                // as the message's JSON names them: "group2", ["group1", "group3"].
+                const ids = (code.match(/group[1-4]/gi) || []).map((id) => id.toLowerCase());
+                const named = ids.length > 0 ? ids : Array.isArray(err.groups) ? err.groups : [];
+                if (named.length === 0) return call;
+                const groups = asJson(named);
                 return err.name === "RelayLockedError"
                     ? `a release command (msg.topic "release", msg.payload {"groups": ${groups}})`
                     : `a setMode command (msg.topic "setMode", msg.payload {"groups": ${groups}, "mode": "manual_override"})`;

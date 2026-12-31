@@ -1,5 +1,5 @@
 'use strict';
-// What the tests share: the ion-lan device simulator, and a Node-RED runtime from
+// What the tests share: the device simulator of ion-lan-simulator, and a Node-RED runtime from
 // node-red-node-test-helper that loads the package's nodes as Node-RED loads them.
 
 const { spawn } = require('node:child_process');

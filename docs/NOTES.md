@@ -18,13 +18,15 @@ npm install --no-save ../ion-lan-js/ionelectricity-lan-0.3.0.tgz
 ION_LAN_SIMULATOR=../ion-lan-js/ion-lan-simulator/simulator/ion_sim.py npm test
 ```
 
-Last run (2026-12-31, Node 24.24.0, Node-RED 5, Python 3.11.15, simulator ion-lan-simulator 99cd1de, which the fixtures branch leaves unchanged): 22 tests pass in about 82 s. The same suite on the version 3 code with @ionelectricity/lan 0.2.0 also passed, before the change.
+Last run (2026-12-31, Node 24.24.0, Node-RED 5, Python 3.11.15, simulator ion-lan-simulator 99cd1de, which the fixtures branch leaves unchanged): 23 tests pass in about 83 s. The same suite on the version 3 code with @ionelectricity/lan 0.2.0 also passed (22 tests), before the change. `test/load.test.js` is new: with @ionelectricity/lan 0.2 the iON Circuits nodes refuse to load and say which version they need.
+
+A behavioural review of the branch (scratch, not committed) found no bug in the code; its other findings are fixed: the README's clone commands name ion-lan-js#2's branch, the data-model link points at the version with ids, version 3 users are told to delete the old relay nodes (Node-RED starts no flow while one uses an unknown type), a `switch` that names a group twice (`"group1"` and `" group1"`) is refused, near misses (`"group_2"`, `"Group2"`, `"group 2"`) get a "Did you mean" hint, the error advice keeps working however the package quotes the groups, and the tests cover two-group advice, comma-separated groups, mixed lists, prototype keys and duplicates.
 
 ## Open for Gonçalo
 
 - **Node types renamed** (`ion-smart-relay` to `ion-circuits`). Flows from version 3 need their relay nodes added again; with no users, they aren't migrated. Say if you'd rather keep the old types.
 - **InfluxDB series identity.** `channel=channel1` and `group=group1` start new series next to version 3's `channel=1`; fine while nobody stores data. ion-telegraf (main, checked 2026-12-31) still tags its relay points `channel` and `group` 1 to 4; its own unit (`integration-ion-telegraf`) decides whether it follows ion-lan#7. The relay's measurement names already differed from ion-telegraf's (`meter_readings` here, `ion_smart_relay` there); only the HANblue® points share its names.
-- **Group ids are case-sensitive** (`"Group2"` is refused, with no hint), as in the package, while the topics are case-insensitive.
+- **Group ids are case-sensitive** (`"Group2"` is refused, with "Did you mean "group2"?"), as in the package, while the topics are case-insensitive.
 
 # Notes: version 3 (November 2026)
 

@@ -124,6 +124,10 @@ test('switches groups and sets their modes; a refused command sends nothing and 
         // The advice names the message to send, not the package's method.
         assert.match(error.message, /a setMode command \(msg\.topic "setMode", msg\.payload \{"groups": "group2", "mode": "manual_override"\}\)/);
         assert.doesNotMatch(error.message, /RelayMode\./);
+        // Two groups: the advice names both, as a list.
+        error = await command(received, relay, { topic: 'turnOn' });
+        assert.match(error.message, /^RelayModeError: .*group1 \(schedule\) and group2 \(schedule\)/);
+        assert.match(error.message, /a setMode command \(msg\.topic "setMode", msg\.payload \{"groups": \["group1", "group2"\], "mode": "manual_override"\}\)/);
         assert.equal(await requestCount(port, 'PATCH /api/relays'), 0);
 
         error = await command(received, relay, { topic: 'setMode', payload: { groups: ['group2'], mode: 'manual_override' } });
@@ -159,7 +163,8 @@ test('switches groups and sets their modes; a refused command sends nothing and 
         const modes = (await deviceState(port)).modes;
         assert.match(modes.group_1, /^managed/);
         assert.match(modes.group_2, /^managed/);
-        error = await command(received, relay, { topic: 'setMode', payload: { mode: 'schedule' } });
+        // A comma-separated string names groups too.
+        error = await command(received, relay, { topic: 'setMode', payload: { groups: 'group1, group2', mode: 'schedule' } });
         assert.equal(error, null);
         assert.deepEqual((await deviceState(port)).modes, { group_1: 'schedule', group_2: 'schedule' });
 
@@ -170,8 +175,16 @@ test('switches groups and sets their modes; a refused command sends nothing and 
             // Groups are named, never numbered (ion-lan#7): a number, or a string of one, is refused with the id to write.
             [{ topic: 'turnOn', payload: { groups: 2 } }, /^GroupError: There is no group 2 in msg\.payload\.groups: the groups are "group1" to "group4"\. Groups are named, not numbered: write "group2", not 2\.$/],
             [{ topic: 'setMode', payload: { groups: '1,2', mode: 'managed' } }, /^GroupError: There is no group "1" in msg\.payload\.groups: .*write "group1", not "1"\.$/],
-            [{ topic: 'turnOff', payload: { groups: ['group1', 'group_2'] } }, /^GroupError: There is no group "group_2" in msg\.payload\.groups: the groups are "group1" to "group4"\.$/],
+            [{ topic: 'turnOff', payload: { groups: ['group1', 'group_2'] } }, /^GroupError: There is no group "group_2" in msg\.payload\.groups: the groups are "group1" to "group4"\. Did you mean "group2"\?$/],
             [{ topic: 'switch', payload: { states: { 1: true } } }, /^GroupError: There is no group "1" in msg\.payload\.states: .*write "group1", not "1"\.$/],
+            [{ topic: 'turnOn', payload: { groups: ['group1', 2] } }, /^GroupError: There is no group 2 in msg\.payload\.groups: .*write "group2", not 2\.$/],
+            [{ topic: 'turnOn', payload: { groups: 'Group2' } }, /^GroupError: There is no group "Group2" in msg\.payload\.groups: the groups are "group1" to "group4"\. Did you mean "group2"\?$/],
+            [{ topic: 'turnOn', payload: { groups: ['group 1'] } }, /Did you mean "group1"\?$/],
+            [{ topic: 'turnOn', payload: { groups: NaN } }, /^GroupError: There is no group NaN in msg\.payload\.groups: the groups are "group1" to "group4"\.$/],
+            // Keys of every object's prototype are no groups either.
+            [{ topic: 'turnOn', payload: { groups: '__proto__' } }, /^GroupError: There is no group "__proto__" in msg\.payload\.groups/],
+            [{ topic: 'switch', payload: { states: { constructor: true } } }, /^GroupError: There is no group "constructor" in msg\.payload\.states/],
+            [{ topic: 'switch', payload: { states: { group1: true, ' group1': false } } }, /^TypeError: msg\.payload\.states names group1 twice\.$/],
             [{ topic: 'setMode', payload: { groups: ['group1'], mode: 'timetable' } }, /^TypeError: setMode needs msg.payload.mode/],
             [{ topic: 'setState', payload: { line: 0, state: true } }, /^TypeError: Unknown command "setState"/],
             [{ topic: 'switch', payload: { states: {} } }, /^TypeError: switch needs msg.payload.states, the groups and their new states, such as \{ "group1": true, "group2": false \}\.$/],
@@ -192,7 +205,7 @@ test('switches groups and sets their modes; a refused command sends nothing and 
 
         // Each failed command reached the Catch node once, and no other error did.
         const failures = received('caught');
-        assert.equal(failures.length, mistakes.length + 1);
+        assert.equal(failures.length, mistakes.length + 2);
         assert.equal(new Set(failures.map((m) => m.commandId)).size, failures.length);
         assert.equal(received('completed').length, 6);
     });
@@ -230,7 +243,7 @@ test('a locked group takes no command until it is released', { skip }, async () 
         assert.equal(await requestCount(port, 'PATCH /api/relays/modes'), 0);
         assert.deepEqual((await deviceState(port)).modes, { group_1: 'schedule', group_2: 'fault_overvoltage' });
 
-        // release takes only the locked groups among those it names: group 1 keeps its schedule.
+        // release takes only the locked groups among those it names: group1 keeps its schedule.
         // Sent together with a switch command, it runs first: the node carries out commands one
         // at a time, in order.
         const [released, switched] = await Promise.all([
