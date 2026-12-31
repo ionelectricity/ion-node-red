@@ -47,29 +47,29 @@ test('examples/hanblue.json sends the meter readings', { skip }, async () => {
     }
 });
 
-test('examples/relay-groups.json reads the relay and switches group 1', { skip }, async () => {
+test('examples/relay-groups.json reads the relay and switches group1', { skip }, async () => {
     const sim = await startSimulator('relay', ['--refresh', '0.5', '--apply-delay', '0.2', '--groups', '1,2,2,3']);
     try {
-        const flow = exampleFlow('relay-groups.json', { 'ion-smart-relay-config': sim.port });
+        const flow = exampleFlow('relay-groups.json', { 'ion-circuits-config': sim.port });
         const received = await loadFlow(flow, {});
         const press = (name) => helper.getNode(named(flow, 'inject', name)).receive({});
         const done = (topic, count) => waitFor(() => received(named(flow, 'helper', 'Done')).filter((m) => m.topic === topic).length >= count, `${topic} done`);
         try {
-            const group1 = named(flow, 'helper', 'Group 1');
-            const first = await waitFor(() => received(group1)[0], 'group 1');
-            assert.deepEqual(first.payload.channels, [1]);
+            const group1 = named(flow, 'helper', 'group1');
+            const first = await waitFor(() => received(group1)[0], 'group1');
+            assert.deepEqual(first.payload.channels, ['channel1']);
             assert.equal(first.payload.mode, 'schedule');
             assert.equal(typeof first.payload.power, 'number');
 
-            press('Group 1: manual override');
+            press('group1: manual override');
             await done('setMode', 1);
-            press('Group 1 on');
+            press('group1 on');
             await done('turnOn', 1);
             assert.equal((await deviceState(sim.port)).on[0], true);
-            press('Group 1 off');
+            press('group1 off');
             await done('turnOff', 1);
             assert.equal((await deviceState(sim.port)).on[0], false);
-            press('Group 1: back to its schedule');
+            press('group1: back to its schedule');
             await done('setMode', 2);
             press('Release locked groups');
             await done('release', 1);
@@ -78,9 +78,10 @@ test('examples/relay-groups.json reads the relay and switches group 1', { skip }
             assert.deepEqual(Object.values((await deviceState(sim.port)).modes).map((mode) => mode.split('_')[0]), ['managed', 'managed', 'managed']);
 
             // A group under demand management takes no switch command: the Errors debug node shows why.
-            press('Group 1 on');
+            press('group1 on');
             const error = await waitFor(() => received(named(flow, 'helper', 'Errors'))[0], 'the refusal');
-            assert.match(error.error.message, /^RelayModeError: .*group 1 \(managed\)/i);
+            assert.match(error.error.message, /^RelayModeError: .*group1 \(managed\)/);
+            assert.match(error.error.message, /a setMode command \(msg\.topic "setMode", msg\.payload \{"groups": "group1", "mode": "manual_override"\}\)/);
 
             const events = received(named(flow, 'helper', 'Events'));
             await waitFor(() => events.some((m) => m.topic === 'relay_changed'), 'a relay change');

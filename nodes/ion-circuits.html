@@ -1,6 +1,6 @@
 <!-- 1. Device settings (config node) -->
 <script type="text/javascript">
-    RED.nodes.registerType('ion-smart-relay-config', {
+    RED.nodes.registerType('ion-circuits-config', {
         category: 'config',
         defaults: {
             name: { value: "" },
@@ -12,11 +12,11 @@
         credentials: {
             passcode: { type: "password" }
         },
-        label: function() { return this.name || this.host || "iON Smart Relay"; }
+        label: function() { return this.name || this.host || "iON Circuits"; }
     });
 </script>
 
-<script type="text/html" data-template-name="ion-smart-relay-config">
+<script type="text/html" data-template-name="ion-circuits-config">
     <div class="form-row">
         <label for="node-config-input-name"><i class="fa fa-tag"></i> Name</label>
         <input type="text" id="node-config-input-name" placeholder="Kitchen relay">
@@ -47,8 +47,8 @@
     </div>
 </script>
 
-<script type="text/html" data-help-name="ion-smart-relay-config">
-    <p>How to reach one iON Smart Relay on the local network. Every node that uses these settings shares one connection, and the relay gets one request at a time.</p>
+<script type="text/html" data-help-name="ion-circuits-config">
+    <p>How to reach one iON Circuits (the iON 4-Circuit Smart Relay) on the local network. Every node that uses these settings shares one connection, and the relay gets one request at a time.</p>
     <h3>Settings</h3>
     <dl class="message-properties">
         <dt>Address <span class="property-type">string</span></dt>
@@ -64,14 +64,14 @@
     </dl>
 </script>
 
-<!-- 2. Relay node -->
+<!-- 2. iON Circuits node -->
 <script type="text/javascript">
-    RED.nodes.registerType('ion-smart-relay', {
+    RED.nodes.registerType('ion-circuits', {
         category: 'iON',
         color: '#4B7930',
         defaults: {
             name: { value: "" },
-            device: { type: "ion-smart-relay-config", required: true },
+            device: { type: "ion-circuits-config", required: true },
             pollInterval: { value: 3, validate: function(v) { return v >= 3; } },
             fetchEvents: { value: true },
             fetchFft: { value: false },
@@ -82,8 +82,8 @@
         outputLabels: ["readings and harmonics", "events"],
         inputLabels: "commands",
         icon: "bridge.svg",
-        paletteLabel: "smart relay",
-        label: function() { return this.name || "iON Smart Relay"; },
+        paletteLabel: "iON Circuits",
+        label: function() { return this.name || "iON Circuits"; },
         oneditprepare: function() {
             $("#node-input-fetchFft").on("change", function() {
                 if ($(this).is(":checked")) $(".row-fft-interval").show();
@@ -94,7 +94,7 @@
     });
 </script>
 
-<script type="text/html" data-template-name="ion-smart-relay">
+<script type="text/html" data-template-name="ion-circuits">
     <div class="form-row"><label for="node-input-device"><i class="fa fa-server"></i> Device</label><input type="text" id="node-input-device"></div>
     <div class="form-row"><label for="node-input-pollInterval"><i class="fa fa-clock-o"></i> Read every (s)</label><input type="number" id="node-input-pollInterval" min="3"></div>
     <div class="form-row">
@@ -107,21 +107,21 @@
         <input type="number" id="node-input-fftInterval" min="5" placeholder="10">
     </div>
     <hr>
-    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name" placeholder="iON Smart Relay"></div>
+    <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name" placeholder="iON Circuits"></div>
 </script>
 
-<script type="text/html" data-help-name="ion-smart-relay">
-    <p>Reads an iON Smart Relay on the local network, sends its readings and events, and switches its relay groups.</p>
-    <p>The relay measures four channels. Its relays switch in groups: each channel belongs to one group, every channel of a group switches together, and a group exists while at least one channel is in it. The installer sets up the groups. Measurements are per channel; switches and modes are per group.</p>
+<script type="text/html" data-help-name="ion-circuits">
+    <p>Reads an iON Circuits (the iON 4-Circuit Smart Relay) on the local network, sends its readings and events, and switches its relay groups.</p>
+    <p>The relay measures four channels, <code>channel1</code> to <code>channel4</code>. Its relays switch in groups, <code>group1</code> to <code>group4</code>: each channel belongs to one group, every channel of a group switches together, and a group exists while at least one channel is in it. The installer sets up the groups. Measurements are per channel; switches and modes are per group. Channels and groups are named by these ids, never numbered.</p>
 
     <h3>Inputs</h3>
     <dl class="message-properties">
         <dt>topic <span class="property-type">string</span></dt>
         <dd>The command: <code>turnOn</code>, <code>turnOff</code>, <code>switch</code>, <code>setMode</code> or <code>release</code>.</dd>
-        <dt class="optional">payload.groups <span class="property-type">number | array</span></dt>
-        <dd>The groups (1 to 4) for <code>turnOn</code>, <code>turnOff</code>, <code>setMode</code> and <code>release</code>: one number, a list, or left out for every group. An empty list, <code>""</code> or <code>null</code> names no group and does nothing. A key the command doesn't take is an error.</dd>
+        <dt class="optional">payload.groups <span class="property-type">string | array</span></dt>
+        <dd>The groups for <code>turnOn</code>, <code>turnOff</code>, <code>setMode</code> and <code>release</code>: one group id such as <code>"group2"</code>, a list such as <code>["group1", "group2"]</code>, or left out for every group. An empty list, <code>""</code> or <code>null</code> names no group and does nothing. A number, such as <code>2</code>, is an error that names the id to write. A key the command doesn't take is an error too.</dd>
         <dt class="optional">payload.states <span class="property-type">object</span></dt>
-        <dd>For <code>switch</code>: each group's new state, such as <code>{"1": true, "2": false}</code>.</dd>
+        <dd>For <code>switch</code>: each group's new state, by group id, such as <code>{"group1": true, "group2": false}</code>.</dd>
         <dt class="optional">payload.mode <span class="property-type">string</span></dt>
         <dd>For <code>setMode</code>: <code>schedule</code>, <code>manual_override</code> or <code>managed</code>.</dd>
         <dt class="optional">payload.timeout <span class="property-type">number</span></dt>
@@ -137,7 +137,7 @@
                 <dt>deviceId <span class="property-type">string</span></dt>
                 <dd>The relay's serial number (null until the node has read it).</dd>
                 <dt>payload <span class="property-type">object</span></dt>
-                <dd>A reading: <code>time</code>, <code>stale</code>, the totals, <code>channels</code> (one per channel, with its <code>group</code>) and <code>groups</code> (each existing group with its <code>channels</code>, <code>on</code>, <code>mode</code>, <code>locked</code> and <code>switchable</code>).</dd>
+                <dd>A reading: <code>time</code>, <code>stale</code>, the totals, <code>channels</code> (the four channels by id, <code>channels.channel1</code> to <code>channels.channel4</code>, each with its <code>group</code>) and <code>groups</code> (each existing group by id, such as <code>groups.group1</code>, with its <code>channels</code>, <code>on</code>, <code>mode</code>, <code>locked</code> and <code>switchable</code>).</dd>
             </dl>
         </li>
         <li>Events

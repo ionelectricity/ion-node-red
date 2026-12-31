@@ -1,16 +1,16 @@
 {
     "name": "@ionelectricity/node-red-contrib-ion",
-    "version": "3.0.0",
+    "version": "4.0.0",
     "private": true,
-    "description": "Node-RED nodes for iON devices on the local network: the iON Smart Relay and the HANblue",
+    "description": "Node-RED nodes for iON devices on the local network: the iON Circuits and the HANblue®",
     "license": "AGPL-3.0-only",
     "author": "Goncalo Sampaio",
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/ionelectricity/ion-smart-relay-node-red-driver.git"
+        "url": "git+https://github.com/ionelectricity/ion-node-red.git"
     },
     "dependencies": {
-        "@ionelectricity/lan": "^0.2.0"
+        "@ionelectricity/lan": "^0.3.0"
     },
     "engines": {
         "node": ">=18"
@@ -29,6 +29,7 @@
         "ion",
         "ionelectricity",
         "ion intelligent electricity",
+        "ion circuits",
         "smart relay",
         "energy",
         "energy meter",
@@ -38,7 +39,7 @@
     "node-red": {
         "version": ">=3.0.0",
         "nodes": {
-            "ion-smart-relay": "nodes/ion-smart-relay.js",
+            "ion-circuits": "nodes/ion-circuits.js",
             "ion-hanblue": "nodes/ion-hanblue.js",
             "ion-influx": "nodes/ion-influx.js"
         }

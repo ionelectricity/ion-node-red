@@ -3,10 +3,15 @@ module.exports = function(RED) {
 
     const number = (value) => Number(value || 0);
     const flag = (value) => (value ? 1 : 0);
+    /** An object keyed by id, as the relay's readings hold their channels and groups (not a list). */
+    const isById = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-    /** The points of a relay reading: one per channel, tagged with its group, and one per group. */
+    /**
+     * The points of a relay reading: one per channel, tagged with its id ("channel1") and its group's
+     * ("group1"), and one per group.
+     */
     function readingPoints(reading, device, timestamp) {
-        const points = reading.channels.map((channel) => ({
+        const points = Object.values(reading.channels).map((channel) => ({
             measurement: "meter_readings",
             tags: { device, channel: String(channel.channel), group: String(channel.group) },
             fields: {
@@ -24,7 +29,7 @@ module.exports = function(RED) {
             },
             timestamp
         }));
-        for (const group of reading.groups || []) {
+        for (const group of Object.values(reading.groups || {})) {
             points.push({
                 measurement: "relay_groups",
                 tags: { device, group: String(group.group) },
@@ -119,7 +124,7 @@ module.exports = function(RED) {
     /** The points of the relay's harmonics: one per channel and harmonic. Harmonic 0 is the DC component. */
     function harmonicsPoints(harmonics, device, timestamp) {
         const points = [];
-        for (const channel of harmonics.channels) {
+        for (const channel of Object.values(harmonics.channels)) {
             const voltage = channel.voltage || [];
             const current = channel.current || [];
             for (let h = 0; h < Math.max(voltage.length, current.length); h++) {
@@ -149,11 +154,12 @@ module.exports = function(RED) {
     }
 
     /**
-     * A system event: a relay change, a power-up or a clock change. oldvalue and newvalue hold the
-     * relays before and after, channel 1 first, such as "ON,ON,OFF,OFF", or the device clock in ISO 8601.
+     * A system event: a relay change, a power-up or a clock change. oldvalue and newvalue hold each
+     * channel's relay before and after, by channel id, such as "channel1=ON,channel2=ON,channel3=OFF,channel4=OFF",
+     * or the device clock in ISO 8601.
      */
     function systemPoint(event, device, changed) {
-        const relays = (states) => Array.from(states || [], (on) => (on ? "ON" : "OFF")).join(",");
+        const relays = (states) => Object.entries(isById(states) ? states : {}).map(([channel, on]) => `${channel}=${on ? "ON" : "OFF"}`).join(",");
         const clock = (time) => (time ? new Date(time).toISOString() : "");
         return {
             measurement: "system_events",
@@ -180,9 +186,9 @@ module.exports = function(RED) {
             const timestamp = new Date();
             let points = [];
             if (payload && typeof payload === "object") {
-                if (msg.topic === "telemetry" && Array.isArray(payload.channels)) points = readingPoints(payload, device, timestamp);
+                if (msg.topic === "telemetry" && isById(payload.channels)) points = readingPoints(payload, device, timestamp);
                 else if (msg.topic === "telemetry" && Array.isArray(payload.phases)) points = hanbluePoints(payload, device, meterTime(payload) || timestamp);
-                else if (msg.topic === "fft" && Array.isArray(payload.channels)) points = harmonicsPoints(payload, device, timestamp);
+                else if (msg.topic === "fft" && isById(payload.channels)) points = harmonicsPoints(payload, device, timestamp);
                 else if (msg.topic === "power_quality_event") points = [powerQualityPoint(payload, device)];
                 else if (msg.topic === "relay_changed" || msg.topic === "device_event") points = [systemPoint(payload, device, msg.topic === "relay_changed")];
             }
