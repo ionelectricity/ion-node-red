@@ -1,6 +1,6 @@
 'use strict';
 // The HANblue node and the InfluxDB formatter's HANblue points in a real Node-RED runtime, against
-// the HANblue simulator of the ion-lan repository. See test/support.js.
+// the HANblue simulator of ion-lan-simulator. See test/support.js.
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');

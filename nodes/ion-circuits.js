@@ -1,12 +1,23 @@
-const { GroupError, RelayLockedError, RelayMode, SmartRelay } = require('@ionelectricity/lan');
+const { inspect } = require('node:util');
+
+const lan = require('@ionelectricity/lan');
+
+const { Group, GroupError, RelayLockedError, RelayMode, SmartRelay } = lan;
 
 module.exports = function(RED) {
     "use strict";
+
+    if (!Group) {
+        // @ionelectricity/lan 0.2 numbered the groups; this node names them by id.
+        throw new Error(`The iON Circuits nodes need @ionelectricity/lan 0.3 or newer, which names channels and groups by id, not ${lan.version || "an older version"}.`);
+    }
 
     // How long the relay node waits before reading the relay again, after an error that waiting won't fix.
     const RESTART_DELAY_MS = 60000;
     // The modes a group can be put in: schedule, manual_override and managed.
     const COMMANDABLE_MODES = RelayMode.COMMANDABLE;
+    // The relay groups' ids, "group1" to "group4". Groups are named, never numbered (ion-lan#7).
+    const GROUP_IDS = Object.values(Group);
     // The commands the relay node takes, by msg.topic in lower case, and the msg.payload keys each takes.
     const COMMANDS = new Map([
         ["turnon", { name: "turnOn", keys: ["groups", "timeout"] }],
@@ -19,9 +30,9 @@ module.exports = function(RED) {
     const DROPPED = Symbol("dropped");
 
     // --- Device settings (config node) ---
-    // Holds the one connection to the relay, from the ion-lan package, that every node using these
-    // settings shares. The package sends one request at a time, as the relay needs.
-    function SmartRelayConfigNode(n) {
+    // Holds the one connection to the iON Circuits, from the @ionelectricity/lan package, that every
+    // node using these settings shares. The package sends one request at a time, as the relay needs.
+    function CircuitsConfigNode(n) {
         RED.nodes.createNode(this, n);
         const node = this;
         node.host = n.host;
@@ -56,29 +67,43 @@ module.exports = function(RED) {
         }
         node.on("close", () => node.relay.close());
     }
-    RED.nodes.registerType("ion-smart-relay-config", SmartRelayConfigNode, {
+    RED.nodes.registerType("ion-circuits-config", CircuitsConfigNode, {
         credentials: { passcode: { type: "password" } }
     });
 
     // --- Commands: msg.payload in, the package's arguments out ---
 
     /**
-     * The groups a command names, from msg.payload.groups: a group number, a list of them, or a
-     * string such as "1,2". undefined (every group) only when msg.payload has no groups at all;
-     * null, "" and [] name no group, so a selection that came out empty never widens to every group.
+     * A group id from a message: "group1" to "group4", or GroupError saying what to write instead.
+     * Groups are named, never numbered (ion-lan#7), so a number such as 2 is refused too, with the
+     * id it stands for.
+     */
+    function groupIdOf(value, where) {
+        const text = typeof value === "string" ? value.trim() : value;
+        if (GROUP_IDS.includes(text)) return text;
+        const shown = typeof value === "string" ? JSON.stringify(value) : inspect(value);
+        // The id the value most likely stands for: 2, "2", "group_2", "Group2" or "group 2" for "group2".
+        const meant = (typeof value === "number" && Number.isInteger(value)) || typeof value === "string"
+            ? /^(?:group)?[\s_-]?([1-4])$/i.exec(String(text))
+            : null;
+        let hint = "";
+        if (meant && /^[1-4]$/.test(String(text))) hint = ` Groups are named, not numbered: write "group${meant[1]}", not ${shown}.`;
+        else if (meant) hint = ` Did you mean "group${meant[1]}"?`;
+        throw new GroupError(`There is no group ${shown} in ${where}: the groups are "group1" to "group4".${hint}`);
+    }
+
+    /**
+     * The groups a command names, from msg.payload.groups: a group id such as "group2", a list of
+     * them, or a string such as "group1,group2". undefined (every group) only when msg.payload has no
+     * groups at all; null, "" and [] name no group, so a selection that came out empty never widens
+     * to every group.
      */
     function groupsOf(payload) {
         if (!Object.prototype.hasOwnProperty.call(payload, "groups")) return undefined;
         const value = payload.groups;
         if (value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0)) return [];
         const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [value];
-        return list.map((item) => {
-            const group = typeof item === "string" && /^\s*\d+\s*$/.test(item) ? Number(item) : item;
-            if (!Number.isInteger(group)) {
-                throw new TypeError(`msg.payload.groups must be a group number, a list of them, or left out for every group, not ${JSON.stringify(value)}.`);
-            }
-            return group;
-        });
+        return [...new Set(list.map((item) => groupIdOf(item, "msg.payload.groups")))];
     }
 
     /** true or false, from a group's new state in a switch command. */
@@ -88,20 +113,22 @@ module.exports = function(RED) {
         const text = typeof value === "string" ? value.trim().toLowerCase() : null;
         if (text === "on" || text === "true" || text === "1") return true;
         if (text === "off" || text === "false" || text === "0") return false;
-        throw new TypeError(`The new state of group ${group} must be true or false ("on" and "off" work too), not ${JSON.stringify(value)}.`);
+        throw new TypeError(`The new state of ${group} must be true or false ("on" and "off" work too), not ${JSON.stringify(value)}.`);
     }
 
-    /** The groups and new states of a switch command, from msg.payload.states: { "1": true, "2": false }. */
+    /** The groups and new states of a switch command, from msg.payload.states: { "group1": true, "group2": false }. */
     function statesOf(payload) {
         const states = payload.states;
         const entries = states !== null && typeof states === "object" && !Array.isArray(states) ? Object.entries(states) : [];
         if (entries.length === 0) {
-            throw new TypeError('switch needs msg.payload.states, the groups and their new states, such as { "1": true, "2": false }.');
+            throw new TypeError('switch needs msg.payload.states, the groups and their new states, such as { "group1": true, "group2": false }.');
         }
         const chosen = {};
         for (const [key, value] of entries) {
-            if (!/^\s*\d+\s*$/.test(key)) throw new TypeError(`msg.payload.states takes group numbers, not ${JSON.stringify(key)}.`);
-            chosen[Number(key)] = stateOf(key.trim(), value);
+            const group = groupIdOf(key, "msg.payload.states");
+            // " group1" and "group1" are the same group: one state each, or the command would be ambiguous.
+            if (Object.prototype.hasOwnProperty.call(chosen, group)) throw new TypeError(`msg.payload.states names ${group} twice.`);
+            chosen[group] = stateOf(group, value);
         }
         return chosen;
     }
@@ -125,7 +152,7 @@ module.exports = function(RED) {
         const payload = msg.payload;
         if (payload === undefined || payload === null || payload === "") return {};
         if (typeof payload !== "object" || Array.isArray(payload)) {
-            throw new TypeError(`msg.payload must be an object, such as { "groups": [1, 2] }, or empty for every group, not ${JSON.stringify(payload)}.`);
+            throw new TypeError(`msg.payload must be an object, such as { "groups": ["group1", "group2"] }, or empty for every group, not ${JSON.stringify(payload)}.`);
         }
         const unknown = Object.keys(payload).filter((key) => !command.keys.includes(key));
         if (unknown.length > 0) {
@@ -134,13 +161,12 @@ module.exports = function(RED) {
         return payload;
     }
 
-    /** The group numbered n among the relay's groups, or GroupError as the package words it. */
-    function pick(groups, n) {
-        const found = groups.find((group) => group.group === n);
+    /** The group with this id (one of GROUP_IDS) among the relay's groups, or GroupError as the package words it. */
+    function pick(groups, id) {
+        const found = Object.prototype.hasOwnProperty.call(groups, id) ? groups[id] : undefined;
         if (found) return found;
-        const existing = groups.map((group) => group.group).join(", ") || "none";
-        if (n >= 1 && n <= 4) throw new GroupError(`Group ${n} has no channels, so it doesn't exist. The relay's groups: ${existing}.`);
-        throw new GroupError(`There is no group ${n}: groups are numbered 1 to 4. The relay's groups: ${existing}.`);
+        const existing = Object.keys(groups).join(", ") || "none";
+        throw new GroupError(`${id} has no channels, so it doesn't exist. The relay's groups: ${existing}.`);
     }
 
     /** "fault_overvoltage": a group's mode with its cause, as the relay reports it. */
@@ -148,15 +174,17 @@ module.exports = function(RED) {
 
     /** setMode's refusal for locked groups: only release releases them. */
     function lockedError(locked) {
-        const numbers = locked.map((group) => group.group);
-        const why = locked.map((group) => `group ${group.group} is locked because ${group.mode === RelayMode.LOCAL_CONTROL ? "it was switched by hand on the panel" : "a protection tripped"} (${modeName(group)})`).join(" and ");
-        const groups = JSON.stringify(numbers.length === 1 ? numbers[0] : numbers);
+        const ids = locked.map((group) => group.group);
+        const why = locked.map((group) => `${group.group} is locked because ${group.mode === RelayMode.LOCAL_CONTROL ? "it was switched by hand on the panel" : "a protection tripped"} (${modeName(group)})`).join(" and ");
         return new RelayLockedError(
-            `${why.charAt(0).toUpperCase()}${why.slice(1)}. setMode doesn't release a locked group: check why it locked, then send ` +
-                `a release command (msg.topic "release", msg.payload {"groups": ${groups}}).`,
-            numbers
+            `${why}. setMode doesn't release a locked group: check why it locked, then send ` +
+                `a release command (msg.topic "release", msg.payload {"groups": ${asJson(ids)}}).`,
+            ids
         );
     }
+
+    /** Group ids as a message's JSON names them: "group2", or ["group1", "group3"]. */
+    const asJson = (ids) => (ids.length === 1 ? JSON.stringify(ids[0]) : `[${ids.map((id) => JSON.stringify(id)).join(", ")}]`);
 
     /**
      * Carry out one command. The package checks the groups and their modes before it sends
@@ -188,8 +216,8 @@ module.exports = function(RED) {
                 // that to release, so that a protection trip is never cleared by a routine
                 // "every group to manual" (a group that locks between this check and the command
                 // would still be released: the window is one request long).
-                const current = await relay.readGroups();
-                const locked = (groups === undefined ? current : groups.map((n) => pick(current, n))).filter((group) => group.locked);
+                const current = await relay.readGroups(); // the groups that exist, by id
+                const locked = (groups === undefined ? Object.values(current) : groups.map((id) => pick(current, id))).filter((group) => group.locked);
                 if (locked.length > 0) throw lockedError(locked);
                 return relay.setMode(mode, groups, options);
             }
@@ -198,7 +226,7 @@ module.exports = function(RED) {
                 // relays as they are. Only locked groups are released: without groups, every locked
                 // group; with groups, those of them that are locked. The others keep their mode.
                 const current = await relay.readGroups();
-                const locked = (groups === undefined ? current : groups.map((n) => pick(current, n)))
+                const locked = (groups === undefined ? Object.values(current) : groups.map((id) => pick(current, id)))
                     .filter((group) => group.locked)
                     .map((group) => group.group);
                 if (locked.length === 0) return null;
@@ -210,15 +238,23 @@ module.exports = function(RED) {
     }
 
     /**
-     * The package's errors give advice in its own terms, such as setMode(RelayMode.MANUAL_OVERRIDE, 2);
+     * The package's errors give advice in its own terms, such as setMode(RelayMode.MANUAL_OVERRIDE, 'group2');
      * a flow sends messages instead, so the node names the message to send.
      */
     function inFlowTerms(err) {
         if (!(err instanceof Error) || typeof err.message !== "string") return err;
         const message = err.message
-            .replace(/setMode\(RelayMode\.MANUAL_OVERRIDE, (\d+|\[[\d, ]*\])\)/g, (call, groups) => (err.name === "RelayLockedError"
-                ? `a release command (msg.topic "release", msg.payload {"groups": ${groups}})`
-                : `a setMode command (msg.topic "setMode", msg.payload {"groups": ${groups}, "mode": "manual_override"})`))
+            .replace(/setMode\(RelayMode\.MANUAL_OVERRIDE, ([^)]*)\)/g, (call, code) => {
+                // The groups the advice names, however the package quotes them ('group2', ['group1', 'group3']),
+                // as the message's JSON names them: "group2", ["group1", "group3"].
+                const ids = (code.match(/group[1-4]/gi) || []).map((id) => id.toLowerCase());
+                const named = ids.length > 0 ? ids : Array.isArray(err.groups) ? err.groups : [];
+                if (named.length === 0) return call;
+                const groups = asJson(named);
+                return err.name === "RelayLockedError"
+                    ? `a release command (msg.topic "release", msg.payload {"groups": ${groups}})`
+                    : `a setMode command (msg.topic "setMode", msg.payload {"groups": ${groups}, "mode": "manual_override"})`;
+            })
             .replace("Wait for setMode() to resolve", "Wait for the setMode command to complete")
             .replace(/read\(\) shows the groups' (states|modes)/g, "the node's next reading shows the groups' $1");
         if (message !== err.message) err.message = message;
@@ -227,20 +263,22 @@ module.exports = function(RED) {
 
     // --- How the node describes the groups ---
 
-    /** "Group 1: channels 1, 2, 3". */
-    const describeGroup = (group) => `Group ${group.group}: channel${group.channels.length === 1 ? "" : "s"} ${group.channels.join(", ")}`;
-    /** Which channels are in which group, to notice an installer regrouping them. */
-    const layoutOf = (groups) => groups.map((group) => ({ group: group.group, channels: [...group.channels] }));
+    /** "group1: channel1, channel2, channel3". */
+    const describeGroup = (group) => `${group.group}: ${group.channels.join(", ")}`;
+    /** Which channels are in which group, by group id, to notice an installer regrouping them:
+     * { "group1": ["channel1", "channel2"], "group2": ["channel3", "channel4"] }. */
+    const layoutOf = (groups) => Object.fromEntries(Object.values(groups).map((group) => [group.group, [...group.channels]]));
     const sameLayout = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-    /** The node's status after a reading: each group's state, such as "G1 on · G2 off · G3 fault". */
+    /** The node's status after a reading: each group's state, such as "group1 on · group2 off · group3 fault". */
     function statusOf(reading) {
-        const parts = reading.groups.map((group) => {
-            if (group.locked) return `G${group.group} ${group.mode === RelayMode.LOCAL_CONTROL ? "local control" : "fault"}`;
-            return `G${group.group} ${group.on ? "on" : "off"}`;
+        const groups = Object.values(reading.groups);
+        const parts = groups.map((group) => {
+            if (group.locked) return `${group.group} ${group.mode === RelayMode.LOCAL_CONTROL ? "local control" : "fault"}`;
+            return `${group.group} ${group.on ? "on" : "off"}`;
         });
         const text = (reading.stale ? "stale reading: " : "") + (parts.length > 0 ? parts.join(" · ") : "no groups");
-        const fill = reading.stale || reading.groups.some((group) => group.locked) ? "yellow" : "green";
+        const fill = reading.stale || groups.some((group) => group.locked) ? "yellow" : "green";
         return { fill, shape: "dot", text };
     }
 
@@ -250,8 +288,8 @@ module.exports = function(RED) {
         return { fill: "red", shape: "ring", text };
     }
 
-    // --- Relay node ---
-    function SmartRelayNode(config) {
+    // --- iON Circuits node ---
+    function CircuitsNode(config) {
         RED.nodes.createNode(this, config);
         const node = this;
 
@@ -304,7 +342,7 @@ module.exports = function(RED) {
         const noticeGroups = (reading) => {
             const now = layoutOf(reading.groups);
             if (layout !== null && !sameLayout(layout, now)) {
-                node.log(`The relay's groups changed: ${reading.groups.map(describeGroup).join("; ")}.`);
+                node.log(`The relay's groups changed: ${Object.values(reading.groups).map(describeGroup).join("; ")}.`);
                 const payload = { time: reading.time, before: layout, after: now };
                 node.send([null, { topic: "groups_changed", deviceId: node.deviceId, payload }]); // Output 2
             }
@@ -392,7 +430,7 @@ module.exports = function(RED) {
             run.then((reading) => {
                 if (reading === DROPPED) return;
                 // The reading taken once the relay reported the change: the status shows it at once.
-                if (reading && Array.isArray(reading.groups) && !closing) node.status(statusOf(reading));
+                if (reading && reading.groups && typeof reading.groups === "object" && !closing) node.status(statusOf(reading));
                 if (done) done();
             }, (err) => {
                 err = inFlowTerms(err);
@@ -421,5 +459,5 @@ module.exports = function(RED) {
             });
         });
     }
-    RED.nodes.registerType("ion-smart-relay", SmartRelayNode);
+    RED.nodes.registerType("ion-circuits", CircuitsNode);
 };

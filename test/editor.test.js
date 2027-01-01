@@ -41,7 +41,7 @@ test('every node type has an editor definition, a form and a help text', () => {
             registered.set(type, definition);
         }
     }
-    assert.deepEqual([...registered.keys()].sort(), ['ion-hanblue', 'ion-hanblue-config', 'ion-influx', 'ion-smart-relay', 'ion-smart-relay-config']);
+    assert.deepEqual([...registered.keys()].sort(), ['ion-circuits', 'ion-circuits-config', 'ion-hanblue', 'ion-hanblue-config', 'ion-influx']);
 
     for (const [type, definition] of registered) {
         if (definition.category === 'config') {
@@ -56,13 +56,15 @@ test('every node type has an editor definition, a form and a help text', () => {
         assert.equal(typeof definition.label.call({ name: '' }), 'string');
         assert.equal(definition.label.call({ name: 'Kitchen' }), 'Kitchen');
     }
-    const relay = registered.get('ion-smart-relay');
+    const relay = registered.get('ion-circuits');
     assert.equal(relay.inputs, 1);
     assert.equal(relay.outputs, 2);
     assert.equal(relay.outputLabels.length, 2);
-    assert.equal(relay.defaults.device.type, 'ion-smart-relay-config');
+    assert.equal(relay.defaults.device.type, 'ion-circuits-config');
+    assert.equal(relay.paletteLabel, 'iON Circuits');
+    assert.equal(relay.label.call({ name: '' }), 'iON Circuits');
     // The definitions come from another context, so compare their JSON.
-    assert.deepEqual(JSON.parse(JSON.stringify(registered.get('ion-smart-relay-config').credentials)), { passcode: { type: 'password' } });
+    assert.deepEqual(JSON.parse(JSON.stringify(registered.get('ion-circuits-config').credentials)), { passcode: { type: 'password' } });
     const hanblue = registered.get('ion-hanblue');
     assert.equal(hanblue.inputs, 1);
     assert.equal(hanblue.outputs, 1);
@@ -71,7 +73,7 @@ test('every node type has an editor definition, a form and a help text', () => {
 });
 
 test('the help texts list every command and every mode a command takes', () => {
-    const { html } = register(path.join(ROOT, 'nodes/ion-smart-relay.html'));
+    const { html } = register(path.join(ROOT, 'nodes/ion-circuits.html'));
     for (const word of ['turnOn', 'turnOff', 'switch', 'setMode', 'release', 'schedule', 'manual_override', 'managed', 'groups_changed']) {
         assert.ok(html.includes(`<code>${word}</code>`), `the help names ${word}`);
     }

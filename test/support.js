@@ -1,5 +1,5 @@
 'use strict';
-// What the tests share: the ion-lan device simulator, and a Node-RED runtime from
+// What the tests share: the device simulator of ion-lan-simulator, and a Node-RED runtime from
 // node-red-node-test-helper that loads the package's nodes as Node-RED loads them.
 
 const { spawn } = require('node:child_process');
@@ -13,7 +13,7 @@ const helper = require('node-red-node-test-helper');
 helper.init(require.resolve('node-red'));
 
 const ROOT = path.join(__dirname, '..');
-/** The simulator script, simulator/ion_sim.py in the ion-lan repository. */
+/** The simulator script, simulator/ion_sim.py in ion-lan-simulator (a submodule of ion-lan-js). */
 const SIMULATOR = process.env.ION_LAN_SIMULATOR;
 /** A reason to skip the tests, or false. */
 const skip = SIMULATOR ? false : 'ION_LAN_SIMULATOR names no simulator script';
